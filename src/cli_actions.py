@@ -10,8 +10,9 @@ from .calibration_store import (RECORD_PATHS, make_backup, read_calibration_stat
                                 read_calibration_state_fresh, restore_record_bytes,
                                 validate_backup, write_json)
 from .protocol import (AXES, SUPPORTED_CALIBRATION_BUILD, calibration_issues,
-                       decode_attributes, decode_calibration, decode_sticks)
-from .sample_analysis import summarize
+                       decode_attributes, decode_calibration, decode_stick_touches,
+                       decode_sticks)
+from .sample_analysis import drift_report, summarize
 
 
 def capture(hid, device, info, seconds, output):
@@ -63,6 +64,41 @@ def analyze(path):
         median=statistics.median(v), peak_to_peak=max(v)-min(v)) for a, v in values.items()}, indent=2))
     print('Median measures center only when sticks were untouched for the entire capture. '
           'Range extrema require a separate full-travel capture.')
+
+
+def drift(hid, device, info, seconds, output=None):
+    """Measure the resting offset of both sticks; read-only."""
+    values = {a: [] for a in AXES}
+    touched = {'left': 0, 'right': 0}
+    buffer = (C.c_ubyte * 256)()
+    print(f'Leave the controller flat and both sticks untouched for {seconds:g} seconds.')
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        count = hid.s.SDL_hid_read_timeout(device, buffer, len(buffer), 100)
+        if count < 0:
+            raise RuntimeError('Reading stick reports: ' + hid.error())
+        if not count:
+            continue
+        report = bytes(buffer[:count])
+        sticks = decode_sticks(report)
+        if not sticks:
+            continue
+        for axis in AXES:
+            values[axis].append(sticks[axis])
+        touches = decode_stick_touches(report)
+        for stick in touched:
+            touched[stick] += int(bool(touches and touches[stick]))
+    result = dict(serial=info['serial'], seconds=seconds, sticks=drift_report(values),
+                  touched_reports=touched)
+    if output:
+        write_json(output, result)
+    print(json.dumps(result, indent=2))
+    for stick, data in result['sticks'].items():
+        print(f'{stick:>5} stick: {data["offset_percent"]:.2f}% from center '
+              f'(noise +/-{data["noise_percent"]:.2f}%)')
+    if any(touched.values()):
+        print('Warning: a stick touch sensor fired during the measurement; '
+              'the result does not describe a resting stick. Measure again.')
 
 
 def inspect(hid, device, info, output, experimental):

@@ -46,6 +46,7 @@ The command-line utility is available through the same package:
 python -m src.main list
 python -m src.main backup --path auto --output captures/my-backup.json
 python -m src.main restore --path auto --backup captures/my-backup.json
+python -m src.main drift --seconds 8
 ```
 
 ## Further Reading
@@ -100,6 +101,7 @@ python -m src.gui
 python -m src.main list
 python -m src.main backup --path auto --output captures/my-backup.json
 python -m src.main restore --path auto --backup captures/my-backup.json
+python -m src.main drift --seconds 8
 ```
 
 ## 更多资料
