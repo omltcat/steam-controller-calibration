@@ -27,6 +27,11 @@ FIRMWARE_SUPPORT = {
 }
 
 
+def cli_calibration_allowed(build):
+    """The CLI has no confirmation dialog, so it only calibrates hardware-tested builds."""
+    return firmware_support(build)['level'] == HARDWARE_TESTED
+
+
 def firmware_support(build):
     """Return a copy of the compatibility entry for a firmware build."""
     entry = FIRMWARE_SUPPORT.get(build)

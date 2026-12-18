@@ -2,7 +2,8 @@ import unittest
 
 from src.calibration_store import (backup_calibration_issues, make_backup,
                                    validate_backup, validate_restore_firmware)
-from src.firmware_support import HARDWARE_TESTED, REVIEWED, UNKNOWN, firmware_support
+from src.firmware_support import (HARDWARE_TESTED, REVIEWED, UNKNOWN,
+                                  cli_calibration_allowed, firmware_support)
 from src.protocol import decode_calibration
 
 
@@ -11,6 +12,12 @@ class FirmwareCompatibilityTests(unittest.TestCase):
         self.assertEqual(firmware_support(0x6A628345)['level'], HARDWARE_TESTED)
         self.assertEqual(firmware_support(0x6AA43B55)['level'], REVIEWED)
         self.assertEqual(firmware_support(0xDEADBEEF)['level'], UNKNOWN)
+
+    def test_cli_calibrates_only_hardware_tested_builds(self):
+        self.assertTrue(cli_calibration_allowed(0x6A628345))
+        self.assertTrue(cli_calibration_allowed(0x6ACFF323))
+        self.assertFalse(cli_calibration_allowed(0x6AA43B55))
+        self.assertFalse(cli_calibration_allowed(0xDEADBEEF))
 
     def test_reviewed_firmware_backup_validates_without_old_allowlist(self):
         payload = bytes.fromhex('0200bd01790b5d06640649011c0b4d065306')
