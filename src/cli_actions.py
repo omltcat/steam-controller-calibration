@@ -9,7 +9,8 @@ import time
 from .calibration_store import (RECORD_PATHS, make_backup, read_calibration_state,
                                 read_calibration_state_fresh, restore_record_bytes,
                                 validate_backup, write_json)
-from .protocol import (AXES, SUPPORTED_CALIBRATION_BUILD, calibration_issues,
+from .protocol import (AXES, ANALOG_PATHS, SUPPORTED_CALIBRATION_BUILD, TRIGGER_PATHS,
+                       calibration_issues, decode_pressure, decode_trigger,
                        decode_attributes, decode_calibration, decode_sticks)
 from .sample_analysis import summarize
 
@@ -63,6 +64,24 @@ def analyze(path):
         median=statistics.median(v), peak_to_peak=max(v)-min(v)) for a, v in values.items()}, indent=2))
     print('Median measures center only when sticks were untouched for the entire capture. '
           'Range extrema require a separate full-travel capture.')
+
+
+def analog(hid, device, info, output=None):
+    """Read and decode the trigger and pressure records; read-only."""
+    if info['pid'] != 0x1302 or info['bus'] != 1 or info['usage_page'] < 0xFF00:
+        raise ValueError('Analog read requires a direct USB 28DE:1302 vendor HID collection')
+    raw_attributes, attributes = hid.read_query(device, 'attributes')
+    result = dict(firmware_build=decode_attributes(attributes).get(4), records={})
+    for path in ANALOG_PATHS:
+        raw, payload = hid.read_query(device, path)
+        decoder = decode_trigger if path in TRIGGER_PATHS else decode_pressure
+        result['records'][path] = dict(payload=payload.hex(), decoded=decoder(payload))
+    if output:
+        write_json(output, result)
+    print(json.dumps(result, indent=2))
+    invalid = [path for path, item in result['records'].items() if not item['decoded']['valid']]
+    if invalid:
+        print('Warning: these records fail the validity checks: ' + ', '.join(invalid))
 
 
 def inspect(hid, device, info, output, experimental):
