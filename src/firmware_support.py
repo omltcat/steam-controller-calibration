@@ -20,11 +20,20 @@ FIRMWARE_SUPPORT = {
         'level': HARDWARE_TESTED,
         'note': 'Calibration and byte-for-byte rollback tested on hardware (2026-11-01).',
     },
+    0x6AE90BC5: {
+        'level': HARDWARE_TESTED,
+        'note': 'Calibration and byte-for-byte rollback tested on hardware (2026-12-18).',
+    },
     0x6AA43B55: {
         'level': REVIEWED,
         'note': 'Calibration and setting handlers reviewed; hardware workflow untested.',
     },
 }
+
+
+def cli_calibration_allowed(build):
+    """The CLI has no confirmation dialog, so it only calibrates hardware-tested builds."""
+    return firmware_support(build)['level'] == HARDWARE_TESTED
 
 
 def firmware_support(build):

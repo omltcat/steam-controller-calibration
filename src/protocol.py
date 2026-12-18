@@ -2,9 +2,6 @@
 import struct
 
 AXES = ('left_x', 'left_y', 'right_x', 'right_y')
-# CLI automatic calibration remains locked to the hardware-tested build. The GUI
-# uses firmware_support.py for reviewed and explicitly accepted unknown builds.
-SUPPORTED_CALIBRATION_BUILD = 0x6A628345
 # On-device order: record type, then min/max/center band for X and Y.
 STICK_FIELDS = ('type', 'x_min', 'x_max', 'x_center_min', 'x_center_max',
                 'y_min', 'y_max', 'y_center_min', 'y_center_max')

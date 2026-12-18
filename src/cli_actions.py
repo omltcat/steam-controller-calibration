@@ -9,7 +9,8 @@ import time
 from .calibration_store import (RECORD_PATHS, make_backup, read_calibration_state,
                                 read_calibration_state_fresh, restore_record_bytes,
                                 validate_backup, write_json)
-from .protocol import (AXES, SUPPORTED_CALIBRATION_BUILD, calibration_issues,
+from .firmware_support import cli_calibration_allowed
+from .protocol import (AXES, calibration_issues,
                        decode_attributes, decode_calibration, decode_sticks)
 from .sample_analysis import summarize
 
@@ -182,9 +183,11 @@ def calibrate(hid, device, info, args):
         raise ValueError('The connected controller serial does not match --serial')
     before = read_calibration_state(hid, device)
     build = before['attributes'].get(4)
-    if build != SUPPORTED_CALIBRATION_BUILD:
-        raise ValueError(f'Firmware {build:#010x} is not the analyzed build '
-                         f'{SUPPORTED_CALIBRATION_BUILD:#010x}')
+    if not isinstance(build, int):
+        raise ValueError('The controller did not report its firmware build')
+    if not cli_calibration_allowed(build):
+        raise ValueError(f'Firmware {build:#010x} is not hardware-tested; the CLI only '
+                         'calibrates tested builds (the GUI can enable others after a warning)')
     session = dict(kind='steam-controller-2026-calibration', device=info,
                    firmware_build=build, before=before, committed=False)
     backup_path = args.backup or (args.output + '.backup.json')

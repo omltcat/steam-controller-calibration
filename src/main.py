@@ -36,7 +36,7 @@ def main():
     restoration.add_argument('--backup', required=True)
     restoration.add_argument('--output', required=True, help='New restore-session filename')
     restoration.add_argument('--apply', action='store_true', help='Allow prompted stage and commit')
-    calibration = sub.add_parser('calibrate', help='Guided exact-build firmware calibration')
+    calibration = sub.add_parser('calibrate', help='Guided firmware calibration (hardware-tested builds only)')
     calibration.add_argument('--path', required=True)
     calibration.add_argument('--serial', required=True, help='Must exactly match the target controller')
     calibration.add_argument('--output', required=True, help='New JSON backup/session filename')
