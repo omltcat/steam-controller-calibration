@@ -6,6 +6,7 @@ import sys
 
 from .cli_actions import analyze, backup_controller, calibrate, capture, inspect, restore
 from .hid_transport import HID, select
+from .host_check import is_transfer_error, steam_conflict_likely
 from .protocol import decode_calibration
 
 
@@ -97,5 +98,8 @@ if __name__ == '__main__':
         main()
     except (OSError, RuntimeError, ValueError) as error:
         print(f'Error: {error}', file=sys.stderr)
+        if is_transfer_error(str(error)) and steam_conflict_likely():
+            print('Hint: Steam is running and also talks to the controller. Quit Steam '
+                  'completely, reconnect the controller, then try again.', file=sys.stderr)
         sys.exit(1)
 
