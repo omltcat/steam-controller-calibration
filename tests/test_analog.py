@@ -1,6 +1,6 @@
 import unittest
 
-from src.protocol import decode_pressure, decode_trigger, read_request
+from src.protocol import decode_pressure, decode_trigger, read_request, setting_request
 
 
 class AnalogRecordTests(unittest.TestCase):
@@ -25,6 +25,22 @@ class AnalogRecordTests(unittest.TestCase):
             decode_trigger(bytes(6))
         with self.assertRaises(ValueError):
             decode_pressure(bytes(7))
+
+    def test_stage_and_commit_requests_for_analog_records(self):
+        trigger = bytes.fromhex('81006005170201')
+        staged = setting_request('stage', 'cal/trg_l', trigger)
+        self.assertEqual(staged[:13], b'\x01\xee\x11cal/trg_l\0')
+        self.assertEqual(staged[13:20], trigger)
+        self.assertEqual(len(staged), 64)
+        self.assertEqual(setting_request('commit', 'cal/prs_r')[:13], b'\x01\xef\x0acal/prs_r\0')
+        self.assertEqual(setting_request('stage', 'cal/prs_l', bytes.fromhex('80008c24a326f401'))[:3],
+                         b'\x01\xee\x12')
+        for args in (('stage', 'cal/trg_l', bytes.fromhex('81006400320001')),   # 50 apart
+                     ('stage', 'cal/prs_l', bytes.fromhex('80008c24a3260000')),  # scale 0
+                     ('stage', 'cal/trg_r', bytes.fromhex('80008c24a326f401')),  # pressure bytes
+                     ('stage', 'cal/trg_x', trigger)):
+            with self.assertRaises(ValueError):
+                setting_request(*args)
 
     def test_read_request_allows_analog_paths_only(self):
         request = read_request('cal/trg_l')

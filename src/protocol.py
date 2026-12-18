@@ -157,16 +157,28 @@ def calibration_request(phase):
     return bytes([1, 0xD8, len(payload)]) + payload + bytes(61 - len(payload))
 
 
+def validate_record(path, data):
+    """Decode a stick, trigger or pressure record and refuse it unless valid."""
+    if path in ('cal/joy_l', 'cal/joy_r'):
+        valid = decode_calibration(data)['bounds_valid']
+    elif path in TRIGGER_PATHS:
+        valid = decode_trigger(data)['valid']
+    elif path in PRESSURE_PATHS:
+        valid = decode_pressure(data)['valid']
+    else:
+        raise ValueError('Only stick, trigger and pressure calibration records may be written')
+    if not valid:
+        raise ValueError('Refusing to stage an invalid calibration record')
+
+
 def setting_request(operation, path, data=None):
-    """Build exact-build setting stage/commit requests for stick records only."""
-    if path not in ('cal/joy_l', 'cal/joy_r'):
-        raise ValueError('Only the two stick calibration records may be restored')
+    """Build exact-build setting stage/commit requests for calibration records only."""
+    if path not in ('cal/joy_l', 'cal/joy_r') + ANALOG_PATHS:
+        raise ValueError('Only stick, trigger and pressure calibration records may be written')
     if operation == 'stage':
         if data is None:
-            raise ValueError('Stage requires an 18-byte record')
-        decoded = decode_calibration(data)
-        if not decoded['bounds_valid']:
-            raise ValueError('Refusing to stage an invalid calibration record')
+            raise ValueError('Stage requires a calibration record')
+        validate_record(path, data)
         opcode = 0xEE
         payload = path.encode('ascii') + b'\0' + bytes(data)
     elif operation == 'commit':
