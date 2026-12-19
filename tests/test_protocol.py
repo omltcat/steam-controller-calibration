@@ -32,7 +32,8 @@ class ProtocolTests(unittest.TestCase):
     def test_request_allowlist(self):
         self.assertEqual(read_request('cal/joy_l')[:13], b'\x01\xed\x0acal/joy_l\0')
         self.assertEqual(len(read_request('cal/joy_r')), 64)
-        for forbidden in ('0xbf', 'cal/trg_l', 'stage', 'factory-reset', 'cal/joy_l\0oops'):
+        # cal/trg_* and cal/prs_* are now readable (see test_analog.py).
+        for forbidden in ('0xbf', 'cal/trg_x', 'stage', 'factory-reset', 'cal/joy_l\0oops'):
             with self.assertRaises(ValueError):
                 read_request(forbidden)
 

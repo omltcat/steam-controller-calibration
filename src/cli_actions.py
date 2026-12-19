@@ -6,10 +6,12 @@ from pathlib import Path
 import statistics
 import time
 
-from .calibration_store import (RECORD_PATHS, make_backup, read_calibration_state,
+from .calibration_store import (RECORD_PATHS, make_analog_backup, make_backup,
+                                read_analog_state, read_calibration_state,
                                 read_calibration_state_fresh, restore_record_bytes,
-                                validate_backup, write_json)
-from .protocol import (AXES, SUPPORTED_CALIBRATION_BUILD, calibration_issues,
+                                validate_analog_backup, validate_backup, write_json)
+from .protocol import (AXES, ANALOG_PATHS, SUPPORTED_CALIBRATION_BUILD, TRIGGER_PATHS,
+                       calibration_issues, decode_pressure, decode_trigger,
                        decode_attributes, decode_calibration, decode_sticks)
 from .sample_analysis import summarize
 
@@ -65,6 +67,24 @@ def analyze(path):
           'Range extrema require a separate full-travel capture.')
 
 
+def analog(hid, device, info, output=None):
+    """Read and decode the trigger and pressure records; read-only."""
+    if info['pid'] != 0x1302 or info['bus'] != 1 or info['usage_page'] < 0xFF00:
+        raise ValueError('Analog read requires a direct USB 28DE:1302 vendor HID collection')
+    raw_attributes, attributes = hid.read_query(device, 'attributes')
+    result = dict(firmware_build=decode_attributes(attributes).get(4), records={})
+    for path in ANALOG_PATHS:
+        raw, payload = hid.read_query(device, path)
+        decoder = decode_trigger if path in TRIGGER_PATHS else decode_pressure
+        result['records'][path] = dict(payload=payload.hex(), decoded=decoder(payload))
+    if output:
+        write_json(output, result)
+    print(json.dumps(result, indent=2))
+    invalid = [path for path, item in result['records'].items() if not item['decoded']['valid']]
+    if invalid:
+        print('Warning: these records fail the validity checks: ' + ', '.join(invalid))
+
+
 def inspect(hid, device, info, output, experimental):
     """Read identity and optionally calibration records without writing."""
     # Never route these unvalidated storage queries through a puck or Bluetooth.
@@ -106,6 +126,80 @@ def backup_controller(hid, device, info, output):
     print(json.dumps(dict(output=output, serial=info['serial'],
                           firmware_build=f'{backup["firmware_build"]:08X}',
                           fingerprint_sha256=backup['fingerprint_sha256']), indent=2))
+
+
+def analog_backup(hid, device, info, output):
+    """Create a device-bound trigger and pressure backup for analog-restore."""
+    if info['pid'] != 0x1302 or info['bus'] != 1 or info['usage_page'] < 0xFF00:
+        raise ValueError('Backup requires a direct USB 28DE:1302 vendor HID collection')
+    backup = make_analog_backup(info, read_analog_state(hid, device))
+    write_json(output, backup)
+    print(json.dumps(dict(output=output, firmware_build=f'{backup["firmware_build"]:08X}',
+                          fingerprint_sha256=backup['fingerprint_sha256']), indent=2))
+
+
+def analog_restore(hid, device, info, args):
+    """Stage, verify, then commit the four trigger and pressure records of a backup."""
+    if info['pid'] != 0x1302 or info['bus'] != 1 or info['usage_page'] < 0xFF00:
+        raise ValueError('Restore requires a direct USB 28DE:1302 vendor HID collection')
+    with Path(args.backup).open(encoding='utf-8') as stream:
+        backup = validate_analog_backup(json.load(stream))
+    if info['serial'] != backup['device']['serial']:
+        raise ValueError('Backup serial does not match the connected controller')
+    current = read_analog_state(hid, device)
+    if current['attributes'].get(4) != backup['firmware_build']:
+        raise ValueError('Connected firmware does not match the backup firmware')
+    desired = {path: bytes.fromhex(backup['records'][path]['payload']) for path in ANALOG_PATHS}
+    changed = {path: current['records'][path]['payload'] != desired[path].hex()
+               for path in ANALOG_PATHS}
+    session = dict(kind='steam-controller-2026-analog-restore', backup=args.backup,
+                   backup_fingerprint_sha256=backup['fingerprint_sha256'],
+                   before=current, records_differ=changed, committed=False)
+    print(json.dumps(dict(records_differ=changed,
+                          backup_fingerprint_sha256=backup['fingerprint_sha256']), indent=2))
+    if not args.apply:
+        write_json(args.output, session)
+        print('Analog restore dry-run passed. No setting command was sent.')
+        return
+    phrase = input(f'Type RESTORE TRIGGERS {info["serial"]} to stage the four records: ').strip()
+    if phrase != f'RESTORE TRIGGERS {info["serial"]}':
+        write_json(args.output, session)
+        raise RuntimeError('Restore confirmation did not match; no setting command was sent')
+    try:
+        # Stage is volatile: a power cycle discards it until commit.
+        for path in ANALOG_PATHS:
+            hid.setting(device, 'stage', path, desired[path])
+        staged = read_calibration_state_fresh(hid, info, reader=read_analog_state)
+        session['staged'] = staged
+        if any(staged['records'][path]['payload'] != desired[path].hex() for path in ANALOG_PATHS):
+            session['recovery'] = 'Power-cycle now; no commit was sent.'
+            write_json(args.output, session)
+            raise RuntimeError('Staged records did not verify. Power-cycle to discard them.')
+        phrase = input('All four staged records verified. Type COMMIT TRIGGERS to persist them: ').strip()
+        if phrase != 'COMMIT TRIGGERS':
+            session['recovery'] = 'Power-cycle the controller; no commit was sent.'
+            write_json(args.output, session)
+            raise RuntimeError('Commit cancelled. Power-cycle to discard the staged records.')
+        for path in ANALOG_PATHS:
+            hid.setting(device, 'commit', path)
+        session['commit_requests_sent'] = True
+        after = read_calibration_state_fresh(hid, info, reader=read_analog_state)
+        session['after'] = after
+        session['committed'] = True
+        session['verified'] = all(after['records'][path]['payload'] == desired[path].hex()
+                                  for path in ANALOG_PATHS)
+        if not session['verified']:
+            session['recovery'] = 'Keep this backup. Reconnect and rerun analog-restore.'
+        write_json(args.output, session)
+        if not session['verified']:
+            raise RuntimeError('Persistent restore did not verify; see the session log')
+        print(json.dumps(dict(restored=True, verified=True, output=args.output), indent=2))
+    except Exception:
+        if not Path(args.output).exists():
+            session['recovery'] = ('Power-cycle if COMMIT TRIGGERS was not entered. If commit began, '
+                                   'keep the backup and rerun analog-restore after reconnecting.')
+            write_json(args.output, session)
+        raise
 
 
 def restore(hid, device, info, args):

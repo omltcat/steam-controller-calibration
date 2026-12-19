@@ -61,6 +61,34 @@ def encode_calibration(fields):
     return data
 
 
+# Trigger and pressure records answer the same 0xED read as the sticks (stock
+# firmware 6AE90BC5). Layouts follow sc26re app/src/calibration.h; read-only here.
+TRIGGER_PATHS = ('cal/trg_l', 'cal/trg_r')
+PRESSURE_PATHS = ('cal/prs_l', 'cal/prs_r')
+ANALOG_PATHS = TRIGGER_PATHS + PRESSURE_PATHS
+TRIGGER_FIELDS = ('type', 'pressed', 'idle', 'inverted')
+PRESSURE_FIELDS = ('mode', 'min', 'max', 'pressure_scale')
+
+
+def decode_trigger(data):
+    """Decode a 7-byte trigger record; valid when idle and pressed are >= 100 apart."""
+    if len(data) != 7:
+        raise ValueError(f'Expected a 7-byte trigger record; received {len(data)} bytes')
+    fields = dict(zip(TRIGGER_FIELDS, struct.unpack('<HHHB', data)))
+    fields['valid'] = abs(fields['idle'] - fields['pressed']) >= 100
+    return fields
+
+
+def decode_pressure(data):
+    """Decode an 8-byte pressure record; valid with mode 1 or 128, max > min, scale != 0."""
+    if len(data) != 8:
+        raise ValueError(f'Expected an 8-byte pressure record; received {len(data)} bytes')
+    fields = dict(zip(PRESSURE_FIELDS, struct.unpack('<HhhH', data)))
+    fields['valid'] = (fields['mode'] in (1, 128) and fields['max'] > fields['min']
+                       and fields['pressure_scale'] != 0)
+    return fields
+
+
 def calibration_issues(record):
     """Return reasons a numerically ordered record is unsafe for stick mapping."""
     issues = []
@@ -113,10 +141,10 @@ def read_request(kind):
     """Only allow identified read queries; 64 bytes including report ID, per SDL."""
     if kind == 'attributes':
         opcode, payload = 0x83, b''
-    elif kind in ('cal/joy_l', 'cal/joy_r'):
+    elif kind in ('cal/joy_l', 'cal/joy_r') + ANALOG_PATHS:
         opcode, payload = 0xED, kind.encode('ascii') + b'\0'
     else:
-        raise ValueError('Only attributes and the two stick records may be queried')
+        raise ValueError('Only attributes, stick, trigger and pressure records may be queried')
     # Feature reports use: report ID, opcode, payload length, payload, zero padding.
     return bytes([1, opcode, len(payload)]) + payload + bytes(61 - len(payload))
 
@@ -129,16 +157,28 @@ def calibration_request(phase):
     return bytes([1, 0xD8, len(payload)]) + payload + bytes(61 - len(payload))
 
 
+def validate_record(path, data):
+    """Decode a stick, trigger or pressure record and refuse it unless valid."""
+    if path in ('cal/joy_l', 'cal/joy_r'):
+        valid = decode_calibration(data)['bounds_valid']
+    elif path in TRIGGER_PATHS:
+        valid = decode_trigger(data)['valid']
+    elif path in PRESSURE_PATHS:
+        valid = decode_pressure(data)['valid']
+    else:
+        raise ValueError('Only stick, trigger and pressure calibration records may be written')
+    if not valid:
+        raise ValueError('Refusing to stage an invalid calibration record')
+
+
 def setting_request(operation, path, data=None):
-    """Build exact-build setting stage/commit requests for stick records only."""
-    if path not in ('cal/joy_l', 'cal/joy_r'):
-        raise ValueError('Only the two stick calibration records may be restored')
+    """Build exact-build setting stage/commit requests for calibration records only."""
+    if path not in ('cal/joy_l', 'cal/joy_r') + ANALOG_PATHS:
+        raise ValueError('Only stick, trigger and pressure calibration records may be written')
     if operation == 'stage':
         if data is None:
-            raise ValueError('Stage requires an 18-byte record')
-        decoded = decode_calibration(data)
-        if not decoded['bounds_valid']:
-            raise ValueError('Refusing to stage an invalid calibration record')
+            raise ValueError('Stage requires a calibration record')
+        validate_record(path, data)
         opcode = 0xEE
         payload = path.encode('ascii') + b'\0' + bytes(data)
     elif operation == 'commit':
