@@ -14,7 +14,7 @@ from .calibration_store import (make_backup, read_calibration_state,
                                 read_calibration_state_fresh, restore_record_bytes,
                                 validate_backup, validate_restore_firmware, write_json)
 from .hid_transport import HID, select
-from .host_check import is_transfer_error, steam_conflict_likely
+from .host_check import is_transfer_error, quit_steam, steam_conflict_likely
 from .protocol import AXES, calibration_issues, decode_stick_touches, decode_sticks
 from .gui_support import (CENTER_SECONDS, PATHS, RANGE_SECONDS, RECONNECT_SECONDS,
                           new_capture_path)
@@ -269,6 +269,10 @@ class ControllerWorker(threading.Thread):
             self.hid.calibration_phase(self.device, 0)
             self.auto = None
             self.emit('status', message=tr('status.auto_cancelled'))
+        elif command == 'quit_steam':
+            # Runs here, not in Tk: waiting for Steam to exit can take several seconds.
+            self.emit('status', tone='hold', message=tr('status.steam_closing'))
+            self.emit('steam_quit', closed=quit_steam())
 
     def stage(self, records):
         # Staging is volatile; verify its readback before enabling persistent Save.

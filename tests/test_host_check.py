@@ -56,5 +56,31 @@ class SteamDetectionTests(unittest.TestCase):
         self.assertFalse(host_check.is_transfer_error('Full travel was not observed on every axis'))
 
 
+class QuitSteamTests(unittest.TestCase):
+    def patched(self, conflict, running):
+        return (mock.patch.object(host_check, 'steam_conflict_likely', return_value=conflict),
+                mock.patch.object(host_check, 'steam_executable', return_value='C:/Steam/steam.exe'),
+                mock.patch.object(host_check, 'steam_running', side_effect=running),
+                mock.patch.object(host_check.subprocess, 'Popen'),
+                mock.patch.object(host_check.time, 'sleep'))
+
+    def test_never_starts_steam_when_it_is_not_running(self):
+        conflict, exe, running, popen, sleep = self.patched(False, [])
+        with conflict, exe, running, popen as started, sleep:
+            self.assertFalse(host_check.quit_steam())
+            started.assert_not_called()
+
+    def test_waits_for_steam_to_exit(self):
+        conflict, exe, running, popen, sleep = self.patched(True, [True, True, False])
+        with conflict, exe, running, popen as started, sleep:
+            self.assertTrue(host_check.quit_steam())
+            self.assertEqual(started.call_args[0][0], ['C:/Steam/steam.exe', '-shutdown'])
+
+    def test_reports_failure_when_steam_stays(self):
+        conflict, exe, running, popen, sleep = self.patched(True, lambda: True)
+        with conflict, exe, running, popen, sleep:
+            self.assertFalse(host_check.quit_steam(timeout=0))
+
+
 if __name__ == '__main__':
     unittest.main()
