@@ -29,6 +29,12 @@ Please help test or report firmware versions that are marked as "untested" or "u
 Download the latest from [Releases](https://github.com/omltcat/steam-controller-calibration/releases).   
 Windows Security may warn you about an unknown publisher. Click "More info" and then "Run anyway". Or you may download and review the source code yourself, and run it with Python.
 
+Releases built by GitHub Actions come with a `.sha256` file and a build provenance attestation, so you can check the executable was built from this repository:
+
+```bash
+gh attestation verify SteamControllerCalibration.exe -R omltcat/steam-controller-calibration
+```
+
 ### Python Script
 
 ```bash
@@ -83,6 +89,12 @@ Valve在手柄固件中提供了校准接口，但没有暴露给用户。本工
 ### Windows可执行文件
 从[Releases](https://github.com/omltcat/steam-controller-calibration/releases)下载最新版本。  
 Windows安全可能会提示未知发布者，点击“更多信息”后选择“仍要运行”即可。或者你也可以选择下载并审查源代码后，使用Python运行。
+
+由GitHub Actions构建的版本附带`.sha256`文件和构建来源证明，可以用以下命令确认可执行文件确实由本仓库构建：
+
+```bash
+gh attestation verify SteamControllerCalibration.exe -R omltcat/steam-controller-calibration
+```
 
 ### Python脚本
 
