@@ -364,13 +364,17 @@ class App:
                                firmware=f'{self.current_build:08X}'), parent=self.root)
                     if self.write_authorized:
                         if support['level'] == HARDWARE_TESTED:
-                            self.set_instruction(tr('status.ready'))
+                            message, tone = tr('status.ready'), 'normal'
                         else:
-                            self.set_instruction(tr('status.writes_enabled',
-                                                    support=support_text,
-                                                    firmware=f'{self.current_build:08X}'), 'hold')
+                            message, tone = tr('status.writes_enabled',
+                                               support=support_text,
+                                               firmware=f'{self.current_build:08X}'), 'hold'
                     else:
-                        self.set_instruction(tr('status.writes_disabled'), 'hold')
+                        message, tone = tr('status.writes_disabled'), 'hold'
+                    if event.get('steam_running'):
+                        # Warn before any write; Steam can break feature exchanges.
+                        message, tone = f'{message}\n{tr("status.steam_running")}', 'hold'
+                    self.set_instruction(message, tone)
                     self.busy = False
                 elif kind == 'disconnected':
                     self.connected = self.busy = self.has_staged = False
