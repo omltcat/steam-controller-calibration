@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 import sys
 
-from .cli_actions import (analog, analyze, backup_controller, calibrate, capture, inspect,
-                          restore)
+from .cli_actions import (analog, analog_backup, analog_restore, analyze, backup_controller,
+                          calibrate, capture, inspect, restore)
 from .hid_transport import HID, select
 from .protocol import decode_calibration
 
@@ -32,6 +32,14 @@ def main():
     analog_read = sub.add_parser('analog', help='Read trigger and pressure calibration (read-only)')
     analog_read.add_argument('--path', default='auto', help='HID path from list, or auto')
     analog_read.add_argument('--output', help='Optional new JSON filename (never overwritten)')
+    analog_save = sub.add_parser('analog-backup', help='Create an immutable trigger and pressure backup')
+    analog_save.add_argument('--path', required=True)
+    analog_save.add_argument('--output', required=True, help='New backup filename (never overwritten)')
+    analog_back = sub.add_parser('analog-restore', help='Validate or restore a trigger and pressure backup')
+    analog_back.add_argument('--path', required=True)
+    analog_back.add_argument('--backup', required=True)
+    analog_back.add_argument('--output', required=True, help='New restore-session filename')
+    analog_back.add_argument('--apply', action='store_true', help='Allow prompted stage and commit')
     backup = sub.add_parser('backup', help='Create an immutable, device-bound stick backup')
     backup.add_argument('--path', required=True)
     backup.add_argument('--output', required=True, help='New backup filename (never overwritten)')
@@ -65,7 +73,8 @@ def main():
     if args.command == 'capture' and not 0 < args.seconds <= 3600:
         parser.error('--seconds must be > 0 and <= 3600')
     # Session files are evidence and rollback material; never overwrite them.
-    if args.command in ('capture', 'inspect', 'backup', 'restore', 'calibrate') and Path(args.output).exists():
+    if args.command in ('capture', 'inspect', 'backup', 'restore', 'calibrate', 'analog-backup',
+                        'analog-restore') and Path(args.output).exists():
         raise ValueError('Output already exists; choose a new filename')
     if args.command == 'calibrate':
         backup_path = args.backup or (args.output + '.backup.json')
@@ -94,6 +103,10 @@ def main():
                 backup_controller(hid, device, info, args.output)
             elif args.command == 'restore':
                 restore(hid, device, info, args)
+            elif args.command == 'analog-backup':
+                analog_backup(hid, device, info, args.output)
+            elif args.command == 'analog-restore':
+                analog_restore(hid, device, info, args)
             else:
                 calibrate(hid, device, info, args)
         finally:
