@@ -411,8 +411,15 @@ class App:
                         self.busy = False
                 elif kind == 'auto_saved':
                     self.fill_records(event['state'])
-                    self.set_instruction(tr('status.auto_saved',
-                                            path=display_path(event['output'])), 'success')
+                    message = tr('status.auto_saved', path=display_path(event['output']))
+                    drift = event.get('drift', {})
+                    if 'after' in drift:
+                        message += '\n' + tr('status.resting_offset',
+                                             left_before=drift['before']['left'],
+                                             left_after=drift['after']['left'],
+                                             right_before=drift['before']['right'],
+                                             right_after=drift['after']['right'])
+                    self.set_instruction(message, 'success')
                     self.has_staged = self.busy = False
                 elif kind == 'status':
                     self.set_instruction(event['message'], event.get('tone', 'normal'))

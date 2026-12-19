@@ -18,7 +18,10 @@ from .protocol import AXES, calibration_issues, decode_stick_touches, decode_sti
 from .gui_support import (CENTER_SECONDS, PATHS, RANGE_SECONDS, RECONNECT_SECONDS,
                           new_capture_path)
 from .i18n import tr, tr_error
-from .sample_analysis import summarize
+from .sample_analysis import stick_offsets, summarize
+
+# Resting measurement taken right after a successful automatic calibration.
+DRIFT_CHECK_SECONDS = 3.0
 
 
 class ControllerWorker(threading.Thread):
@@ -384,10 +387,22 @@ class ControllerWorker(threading.Thread):
                 self.emit('records', state=self.current_state)
                 raise RuntimeError(tr('error.auto_rolled_back'))
             raise RuntimeError(tr('error.auto_rollback_failed'))
-        write_json(output, session)
-        self.current_state, self.auto, self.staged = after, None, None
-        self.refresh_device()
-        self.emit('auto_saved', state=after, output=str(output))
+        self.current_state, self.staged = after, None
+        center, self.auto = self.auto['center'], None
+        drift = dict(before=stick_offsets(center))
+        try:
+            self.refresh_device()
+            # Thumbs are already off the sticks (checked before phase 3). Informational only.
+            self.emit('status', tone='stop', message=tr('status.measuring_rest'))
+            try:
+                drift['after'] = stick_offsets(summarize(self.sample_sticks(DRIFT_CHECK_SECONDS)))
+            except (OSError, RuntimeError, ValueError) as error:
+                drift['error'] = str(error)
+        finally:
+            # The session log is the evidence of a persistent write: always keep it.
+            session['resting_offset_percent'] = drift
+            write_json(output, session)
+        self.emit('auto_saved', state=after, output=str(output), drift=drift)
 
 
 

@@ -1,7 +1,16 @@
 """Statistics shared by the command-line and GUI calibration workflows."""
+import math
 import statistics
 
 from .protocol import AXES
+
+
+def stick_offsets(summary):
+    """Resting offset of each stick from its median position, in percent of full deflection."""
+    def percent(x_axis, y_axis):
+        distance = math.hypot(summary[x_axis]['median'], summary[y_axis]['median'])
+        return round(distance * 100 / 32767, 2)
+    return dict(left=percent('left_x', 'left_y'), right=percent('right_x', 'right_y'))
 
 
 def summarize(values):
