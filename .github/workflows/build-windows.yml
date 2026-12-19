@@ -1,0 +1,76 @@
+name: Build Windows executable
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Check SDL3 binaries
+        # First import of sdl3: PySDL3 downloads SDL3.dll from the GitHub API here,
+        # so the token is only exposed to this step.
+        env:
+          SDL_GITHUB_TOKEN: ${{ github.token }}
+        run: python -c "import os, sdl3; assert os.path.isfile(os.path.join(os.path.dirname(sdl3.__file__), 'bin', 'SDL3.dll'))"
+
+      - name: Run tests
+        run: python -m unittest
+
+      - name: Build with build.ps1
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: SHA-256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/SteamControllerCalibration.exe -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD/dist/SteamControllerCalibration.exe.sha256", "$hash  SteamControllerCalibration.exe`n")
+          "SHA-256: $hash" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/SteamControllerCalibration.exe
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: SteamControllerCalibration-Windows
+          path: |
+            dist/SteamControllerCalibration.exe
+            dist/SteamControllerCalibration.exe.sha256
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/SteamControllerCalibration.exe
+            dist/SteamControllerCalibration.exe.sha256
+          generate_release_notes: true
