@@ -16,3 +16,35 @@ class RestingOffsetTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TouchDuringRestSampleTests(unittest.TestCase):
+    def test_touch_bits_are_counted_while_sampling(self):
+        import ctypes as C
+        import struct
+        from src import gui_worker
+
+        def report(left_touch):
+            data = bytearray(54)
+            data[0] = 0x42
+            struct.pack_into('<I', data, 2, (1 << 24) if left_touch else 0)
+            struct.pack_into('<hhhh', data, 10, 10, -20, 30, -40)
+            return bytes(data)
+
+        reports = [report(False), report(True), report(False)]
+
+        def read(device, buffer, size, timeout):
+            if not reports:
+                return 0
+            data = reports.pop(0)
+            C.memmove(buffer, data, len(data))
+            return len(data)
+
+        worker = gui_worker.ControllerWorker.__new__(gui_worker.ControllerWorker)
+        worker.hid = type('H', (), {'s': type('S', (), {'SDL_hid_read_timeout': staticmethod(read)})()})()
+        worker.device = object()
+        worker.publish_sticks = lambda sticks: None
+        touched = {'left': 0, 'right': 0}
+        values = worker.sample_sticks(0.05, touched)
+        self.assertEqual(touched, {'left': 1, 'right': 0})
+        self.assertEqual(values['left_x'], [10, 10, 10])

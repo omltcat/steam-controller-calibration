@@ -166,8 +166,11 @@ class ControllerWorker(threading.Thread):
         self.latest_sticks = sticks
         self.latest_sample = (self.sample_id, time.monotonic(), dict(sticks))
 
-    def sample_sticks(self, seconds):
-        """Collect processed axes while continuing to feed the live display."""
+    def sample_sticks(self, seconds, touched=None):
+        """Collect processed axes while continuing to feed the live display.
+
+        When ``touched`` is a dict, count reports with a stick-touch bit set in it.
+        """
         values = {axis: [] for axis in AXES}
         buffer = (C.c_ubyte * 256)()
         end = time.monotonic() + seconds
@@ -177,11 +180,16 @@ class ControllerWorker(threading.Thread):
                 raise RuntimeError(tr('error.read_sticks', error=self.hid.error()))
             if not count:
                 continue
-            sticks = decode_sticks(bytes(buffer[:count]))
+            report = bytes(buffer[:count])
+            sticks = decode_sticks(report)
             if sticks:
                 self.publish_sticks(sticks)
                 for axis in AXES:
                     values[axis].append(sticks[axis])
+                if touched is not None:
+                    touches = decode_stick_touches(report)
+                    for side in ('left', 'right'):
+                        touched[side] = touched.get(side, 0) + int(touches[side])
         return values
 
     def wait_for_stick_release(self, timeout=10.0, stable_reports=8):
@@ -395,7 +403,12 @@ class ControllerWorker(threading.Thread):
             # Thumbs are already off the sticks (checked before phase 3). Informational only.
             self.emit('status', tone='stop', message=tr('status.measuring_rest'))
             try:
-                drift['after'] = stick_offsets(summarize(self.sample_sticks(DRIFT_CHECK_SECONDS)))
+                touched = {'left': 0, 'right': 0}
+                after = stick_offsets(summarize(self.sample_sticks(DRIFT_CHECK_SECONDS, touched)))
+                drift['touched'] = touched
+                # A thumb on a stick makes the resting figure meaningless: log it, don't show it.
+                if not any(touched.values()):
+                    drift['after'] = after
             except (OSError, RuntimeError, ValueError) as error:
                 drift['error'] = str(error)
         finally:
