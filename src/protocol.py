@@ -62,7 +62,8 @@ def encode_calibration(fields):
 
 
 # Trigger and pressure records answer the same 0xED read as the sticks (stock
-# firmware 6AE90BC5). Layouts follow sc26re app/src/calibration.h; read-only here.
+# firmware 6AE90BC5). Layouts follow sc26re app/src/calibration.h. Writes go through
+# setting_request, which validates each record first.
 TRIGGER_PATHS = ('cal/trg_l', 'cal/trg_r')
 PRESSURE_PATHS = ('cal/prs_l', 'cal/prs_r')
 ANALOG_PATHS = TRIGGER_PATHS + PRESSURE_PATHS
