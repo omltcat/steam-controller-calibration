@@ -55,9 +55,12 @@ class GuiCalibrationTests(unittest.TestCase):
                 self.assertEqual(path.parent.name, 'captures')
 
     def test_frozen_build_uses_executable_directory_for_captures(self):
+        # An absolute path on the running OS: a hard-coded drive letter is relative on Linux.
+        portable = Path(tempfile.gettempdir()).resolve() / 'portable'
         with mock.patch.object(gui_support.sys, 'frozen', True, create=True), \
-             mock.patch.object(gui_support.sys, 'executable', r'Z:\\portable\\SteamControllerCalibration.exe'):
-            self.assertEqual(gui_support._runtime_root(), Path(r'Z:\\portable'))
+             mock.patch.object(gui_support.sys, 'executable',
+                               str(portable / 'SteamControllerCalibration.exe')):
+            self.assertEqual(gui_support._runtime_root(), portable)
 
     def test_screenshot_values_pass_manual_validation(self):
         records = (
