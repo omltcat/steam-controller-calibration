@@ -3,8 +3,9 @@
 Steam talks to the controller through the same vendor HID collection. On Windows,
 a feature-report exchange can then fail with DeviceIoControl error 0x1F. The tool
 does not refuse to run; on Windows it only warns and tells the user what to try
-when an exchange fails. SteamOS keeps Steam running and calibration works there,
-so nothing is shown on Linux.
+when an exchange fails. The 0x1F error has only been observed on Windows so far,
+so nothing is shown on Linux; #2 reports that Steam must be closed on SteamOS
+too, with a different symptom (the controller is not found).
 """
 import os
 import subprocess
@@ -46,8 +47,8 @@ def steam_running():
 def steam_conflict_likely():
     """Return True where a running Steam is known to break feature exchanges.
 
-    Observed on Windows only. SteamOS always runs Steam and calibration works
-    there, so warning on every connection would be noise.
+    Only observed on Windows so far. #2 reports Steam must be closed on SteamOS
+    as well, but for a different symptom that this hint does not cover yet.
     """
     return sys.platform == 'win32' and steam_running()
 

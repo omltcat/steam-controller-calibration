@@ -25,7 +25,7 @@ class SteamDetectionTests(unittest.TestCase):
         with mock.patch.object(host_check, 'steam_running', return_value=True):
             with mock.patch.object(host_check.sys, 'platform', 'win32'):
                 self.assertTrue(host_check.steam_conflict_likely())
-            # SteamOS always runs Steam and calibration works there.
+            # The 0x1F conflict has only been seen on Windows so far.
             with mock.patch.object(host_check.sys, 'platform', 'linux'):
                 self.assertFalse(host_check.steam_conflict_likely())
 
