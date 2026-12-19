@@ -34,6 +34,9 @@ class App:
         self.raw_maps = {}
         self.connected = self.busy = self.has_staged = False
         self.write_authorized = False
+        # Connection status kept aside so the Steam prompt can append to it.
+        self.connection_message, self.connection_tone = '', 'normal'
+        self.steam_prompt_answered = False
         self.current_build = None
         self.current_serial = None
         self.last_sample_id = 0
@@ -364,14 +367,34 @@ class App:
                                firmware=f'{self.current_build:08X}'), parent=self.root)
                     if self.write_authorized:
                         if support['level'] == HARDWARE_TESTED:
-                            self.set_instruction(tr('status.ready'))
+                            message, tone = tr('status.ready'), 'normal'
                         else:
-                            self.set_instruction(tr('status.writes_enabled',
-                                                    support=support_text,
-                                                    firmware=f'{self.current_build:08X}'), 'hold')
+                            message, tone = tr('status.writes_enabled',
+                                               support=support_text,
+                                               firmware=f'{self.current_build:08X}'), 'hold'
                     else:
-                        self.set_instruction(tr('status.writes_disabled'), 'hold')
+                        message, tone = tr('status.writes_disabled'), 'hold'
+                    self.connection_message, self.connection_tone = message, tone
+                    if event.get('steam_running'):
+                        # Warn before any write; Steam can break feature exchanges.
+                        message, tone = f'{message}\n{tr("status.steam_running")}', 'hold'
+                    self.set_instruction(message, tone)
                     self.busy = False
+                    # Ask once per session so a "No" is not repeated on every reconnect.
+                    if event.get('steam_running') and not self.steam_prompt_answered:
+                        self.steam_prompt_answered = True
+                        if messagebox.askyesno(tr('dialog.quit_steam'), tr('prompt.quit_steam'),
+                                               parent=self.root):
+                            self.busy = True
+                            self.send('quit_steam')
+                elif kind == 'steam_quit':
+                    self.busy = False
+                    base = self.connection_message
+                    if event['closed']:
+                        self.set_instruction(f'{base}\n{tr("status.steam_closed")}'.strip(),
+                                             self.connection_tone)
+                    else:
+                        self.set_instruction(f'{base}\n{tr("status.steam_not_closed")}'.strip(), 'hold')
                 elif kind == 'disconnected':
                     self.connected = self.busy = self.has_staged = False
                     self.write_authorized = False

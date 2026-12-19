@@ -14,6 +14,7 @@ from .calibration_store import (make_backup, read_calibration_state,
                                 read_calibration_state_fresh, restore_record_bytes,
                                 validate_backup, validate_restore_firmware, write_json)
 from .hid_transport import HID, select
+from .host_check import is_transfer_error, quit_steam, steam_conflict_likely
 from .protocol import AXES, calibration_issues, decode_stick_touches, decode_sticks
 from .gui_support import (CENTER_SECONDS, PATHS, RANGE_SECONDS, RECONNECT_SECONDS,
                           new_capture_path)
@@ -71,7 +72,7 @@ class ControllerWorker(threading.Thread):
                             self.handle(command, value)
                         except (OSError, RuntimeError, ValueError, KeyError) as error:
                             if self.controller_present():
-                                self.emit('error', message=tr_error(str(error)))
+                                self.emit('error', message=self.error_message(error))
                             else:
                                 self.disconnect(tr('connection.disconnected'))
                                 next_connect = time.monotonic() + RECONNECT_SECONDS
@@ -110,13 +111,27 @@ class ControllerWorker(threading.Thread):
         self.device = self.hid.open(info['path'])
 
     @staticmethod
-    def connection_wait_message(error):
+    def with_steam_hint(text, error):
+        """Append the Steam hint when a feature exchange failed with Steam running."""
+        # Steam competes for feature reports on Windows (DeviceIoControl 0x1F).
+        if is_transfer_error(str(error)) and steam_conflict_likely():
+            return f'{text}\n\n{tr("hint.steam_running")}'
+        return text
+
+    @classmethod
+    def error_message(cls, error):
+        """Translate an operation error and add the Steam hint for failed exchanges."""
+        return cls.with_steam_hint(tr_error(str(error)), error)
+
+    @classmethod
+    def connection_wait_message(cls, error):
         message = str(error)
         if message.startswith('Expected one direct USB vendor collection; found 0'):
             return tr('connection.no_controller')
         if message.startswith('Expected one direct USB vendor collection; found'):
             return tr('connection.one_controller')
-        return tr('connection.not_ready', message=message)
+        # Steam can already break the identification read done on connect.
+        return cls.with_steam_hint(tr('connection.not_ready', message=message), error)
 
     def controller_present(self):
         try:
@@ -155,7 +170,7 @@ class ControllerWorker(threading.Thread):
         self.startup_backup = backup
         self.current_state = state
         self.emit('connected', info=info, backup=str(path), state=state,
-                  firmware_build=build)
+                  firmware_build=build, steam_running=steam_conflict_likely())
 
     def publish_sticks(self, sticks):
         # Replacing one immutable snapshot avoids sharing mutable axis dictionaries.
@@ -254,6 +269,10 @@ class ControllerWorker(threading.Thread):
             self.hid.calibration_phase(self.device, 0)
             self.auto = None
             self.emit('status', message=tr('status.auto_cancelled'))
+        elif command == 'quit_steam':
+            # Runs here, not in Tk: waiting for Steam to exit can take several seconds.
+            self.emit('status', tone='hold', message=tr('status.steam_closing'))
+            self.emit('steam_quit', closed=quit_steam())
 
     def stage(self, records):
         # Staging is volatile; verify its readback before enabling persistent Save.
