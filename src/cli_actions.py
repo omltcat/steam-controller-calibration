@@ -215,27 +215,38 @@ def calibrate(hid, device, info, args):
     # Phase 1 measures the untouched center window in volatile firmware buffers.
     hid.calibration_phase(device, 1)
     session['center_phase_sent'] = True
-    time.sleep(args.center_seconds)
-    # Phase 2 must be active before inviting any movement. The original trial
-    # printed the instruction first, contaminating phase-1 center extrema.
-    hid.calibration_phase(device, 2)
-    session['range_phase_sent'] = True
-    print(f'Rotate BOTH sticks around their complete circular travel for {args.range_seconds:g} seconds.')
-    range_values = summarize(hid.sample_sticks(device, args.range_seconds))
-    session['range_observation'] = range_values
-    print(json.dumps(range_values, indent=2))
-    reached = all(range_values[a]['minimum'] <= -args.range_threshold and
-                  range_values[a]['maximum'] >= args.range_threshold for a in AXES)
-    if not reached:
-        session['recovery'] = 'Power-cycle the controller; phase 3 was not sent, so flash was not committed.'
-        write_json(args.output, session)
-        raise RuntimeError('Full travel was not observed on every axis. Nothing was committed. '
-                           'Power-cycle the controller before retrying.')
-    phrase = input('Type COMMIT to persist the newly sampled center and range: ').strip()
-    if phrase != 'COMMIT':
-        session['recovery'] = 'Power-cycle the controller; phase 3 was not sent, so flash was not committed.'
-        write_json(args.output, session)
-        raise RuntimeError('Commit cancelled. Power-cycle the controller to discard volatile sampling.')
+    try:
+        time.sleep(args.center_seconds)
+        # Phase 2 must be active before inviting any movement. The original trial
+        # printed the instruction first, contaminating phase-1 center extrema.
+        hid.calibration_phase(device, 2)
+        session['range_phase_sent'] = True
+        print(f'Rotate BOTH sticks around their complete circular travel for {args.range_seconds:g} seconds.')
+        range_values = summarize(hid.sample_sticks(device, args.range_seconds))
+        session['range_observation'] = range_values
+        print(json.dumps(range_values, indent=2))
+        reached = all(range_values[a]['minimum'] <= -args.range_threshold and
+                      range_values[a]['maximum'] >= args.range_threshold for a in AXES)
+        if not reached:
+            session['recovery'] = 'Power-cycle the controller; phase 3 was not sent, so flash was not committed.'
+            raise RuntimeError('Full travel was not observed on every axis. Nothing was committed. '
+                               'Power-cycle the controller before retrying.')
+        phrase = input('Type COMMIT to persist the newly sampled center and range: ').strip()
+        if phrase != 'COMMIT':
+            session['recovery'] = 'Power-cycle the controller; phase 3 was not sent, so flash was not committed.'
+            raise RuntimeError('Commit cancelled. Power-cycle the controller to discard volatile sampling.')
+    except BaseException:
+        # Same as the GUI: leave firmware calibration mode before giving up (Ctrl+C included).
+        try:
+            hid.calibration_phase(device, 0)
+            session['cancel_phase_sent'] = True
+        except RuntimeError as error:
+            session['cancel_phase_error'] = str(error)
+        session.setdefault('recovery', 'Power-cycle the controller; phase 3 was not sent, '
+                                       'so flash was not committed.')
+        if not Path(args.output).exists():
+            write_json(args.output, session)
+        raise
     # Phase 3 is the only automatic-calibration step that persists candidates.
     hid.calibration_phase(device, 3)
     after = read_calibration_state_fresh(hid, info)
