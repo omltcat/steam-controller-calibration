@@ -56,6 +56,10 @@ class ControllerWorker(threading.Thread):
                     if command == 'stop':
                         self.running = False
                         continue
+                    if command == 'quit_steam':
+                        # Does not need the controller: still honour it after an unplug.
+                        self.handle(command, value)
+                        continue
                     if not self.device:
                         # Missing hardware is a normal idle state, so retry without a dialog.
                         if time.monotonic() >= next_connect:

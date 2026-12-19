@@ -73,8 +73,11 @@ def quit_steam(timeout=60.0):
     Windows only, and only while Steam runs: starting steam.exe -shutdown when
     Steam is closed could launch it instead.
     """
-    if not steam_conflict_likely():
+    if sys.platform != 'win32':
         return False
+    if not steam_running():
+        # Already gone (quit by hand while the question was open): nothing to start.
+        return True
     executable = steam_executable()
     if not executable:
         return False

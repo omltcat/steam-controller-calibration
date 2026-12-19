@@ -57,29 +57,38 @@ class SteamDetectionTests(unittest.TestCase):
 
 
 class QuitSteamTests(unittest.TestCase):
-    def patched(self, conflict, running):
-        return (mock.patch.object(host_check, 'steam_conflict_likely', return_value=conflict),
+    def patched(self, platform, running):
+        return (mock.patch.object(host_check.sys, 'platform', platform),
                 mock.patch.object(host_check, 'steam_executable', return_value='C:/Steam/steam.exe'),
                 mock.patch.object(host_check, 'steam_running', side_effect=running),
                 mock.patch.object(host_check.subprocess, 'Popen'),
                 mock.patch.object(host_check.time, 'sleep'))
 
     def test_never_starts_steam_when_it_is_not_running(self):
-        conflict, exe, running, popen, sleep = self.patched(False, [])
-        with conflict, exe, running, popen as started, sleep:
+        # Steam quit by hand while the question was open: report it closed, start nothing.
+        platform, exe, running, popen, sleep = self.patched('win32', lambda: False)
+        with platform, exe, running, popen as started, sleep:
+            self.assertTrue(host_check.quit_steam())
+            started.assert_not_called()
+
+    def test_does_nothing_outside_windows(self):
+        platform, exe, running, popen, sleep = self.patched('linux', lambda: True)
+        with platform, exe, running, popen as started, sleep:
             self.assertFalse(host_check.quit_steam())
             started.assert_not_called()
 
     def test_waits_for_steam_to_exit(self):
-        conflict, exe, running, popen, sleep = self.patched(True, [True, True, False])
-        with conflict, exe, running, popen as started, sleep:
+        platform, exe, running, popen, sleep = self.patched('win32', [True, True, False])
+        with platform, exe, running, popen as started, sleep:
             self.assertTrue(host_check.quit_steam())
             self.assertEqual(started.call_args[0][0], ['C:/Steam/steam.exe', '-shutdown'])
 
     def test_reports_failure_when_steam_stays(self):
-        conflict, exe, running, popen, sleep = self.patched(True, lambda: True)
-        with conflict, exe, running, popen, sleep:
-            self.assertFalse(host_check.quit_steam(timeout=0))
+        platform, exe, running, popen, sleep = self.patched('win32', lambda: True)
+        clock = mock.patch.object(host_check.time, 'monotonic', side_effect=[0.0, 0.0, 30.0, 61.0])
+        with platform, exe, running, popen, sleep as waited, clock:
+            self.assertFalse(host_check.quit_steam(timeout=60.0))
+            self.assertEqual(waited.call_count, 2)
 
 
 if __name__ == '__main__':
