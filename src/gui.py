@@ -20,7 +20,7 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
-VERSION = '1.2.0'
+VERSION = '1.2.1'
 
 class App:
     """Build the window and translate worker events into visible UI state."""

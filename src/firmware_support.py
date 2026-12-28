@@ -20,9 +20,21 @@ FIRMWARE_SUPPORT = {
         'level': HARDWARE_TESTED,
         'note': 'Calibration and byte-for-byte rollback tested on hardware (2026-11-01).',
     },
+    0x6AF5F23B : {
+        'level': HARDWARE_TESTED,
+        'note': 'Calibration reported successful by dejero13, issue #3 (2026-12-08).',
+    },
+    0x6AE90BC5 : {
+        'level': HARDWARE_TESTED,
+        'note': 'Calibration reported successful by dejero13, issue #5 (2026-12-09).',
+    },
     0x6AA43B55: {
         'level': REVIEWED,
         'note': 'Calibration and setting handlers reviewed; hardware workflow untested.',
+    },
+    0x6B19C043 : {
+        'level': HARDWARE_TESTED,
+        'note': 'Calibration and byte-for-byte rollback tested on hardware (2026-12-28).',
     },
 }
 
